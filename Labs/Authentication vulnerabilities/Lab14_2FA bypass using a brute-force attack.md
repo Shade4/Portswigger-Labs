@@ -40,28 +40,28 @@ With Burp's Proxy intercepting traffic, log in as `carlos:montoya`. After submit
 
 Go to **Burp → Settings → Sessions**. Under **Session handling rules**, click **Add** to create a new rule.
 
-![Settings > Sessions > Add session handling rule](images/01-sessions-settings-add-rule.png)
+![Settings > Sessions > Add session handling rule](Images/Lab%2014/01-sessions-settings-add-rule.png)
 *Burp's global Settings dialog, Sessions panel. This is where macros and session handling rules — the mechanism used to auto-relogin before every brute-force request — are managed.*
 
 ### Step 3 — Add a "Run a macro" action (Details tab)
 
 In the **Session handling rule editor**, stay on the **Details** tab. Under **Rule actions**, click **Add**.
 
-![Rule editor Details tab — Add rule action](images/02-rule-editor-details-add-action.png)
+![Rule editor Details tab — Add rule action](Images/Lab%2014/02-rule-editor-details-add-action.png)
 *A session handling rule is a sequence of actions Burp runs automatically before issuing a matching request. Here we're about to add the action that runs our login macro.*
 
 ### Step 4 — Set the rule's scope to all tools / all URLs
 
 Switch to the **Scope** tab. Under **Tools scope**, the relevant tools (Intruder, Repeater, etc.) are selected, and under **URL scope**, **Include all URLs** is selected so the rule applies no matter which endpoint Intruder is hitting.
 
-![Rule editor Scope tab — Include all URLs](images/03-rule-editor-scope-all-urls.png)
+![Rule editor Scope tab — Include all URLs](Images/Lab%2014/03-rule-editor-scope-all-urls.png)
 *Scoping the rule broadly ensures Burp re-runs the login macro before every request sent by Intruder during the attack, regardless of the exact URL.*
 
 ### Step 5 — Configure the "Run a macro" action
 
 Back on the **Details** tab, the **Run a macro** action editor opens. Click **Add** under "Select macro" to open the Macro Recorder and choose which requests make up the login sequence.
 
-![Action editor — Select macro, Add](images/04-action-editor-select-macro-add.png)
+![Action editor — Select macro, Add](Images/Lab%2014/04-action-editor-select-macro-add.png)
 *This action also keeps "Update current request with parameters matched from final macro response" and "Update current request with cookies from session handling cookie jar" enabled — so the fresh CSRF token and session cookie produced by the macro get stitched into every Intruder request automatically.*
 
 ### Step 6 — Build and test the macro
@@ -76,7 +76,7 @@ GET  /login2    → loads the 2FA code-entry page
 
 The Macro Editor shows these three items with their host, method, URL, status codes, cookies received, and derived parameters (`session`, `csrf`). Clicking **Test macro** confirms the final response is indeed the 2FA page — proof that the macro successfully logs back in from scratch.
 
-![Macro editor — macro items and Test macro](images/05-macro-editor-items-test-macro.png)
+![Macro editor — macro items and Test macro](Images/Lab%2014/05-macro-editor-items-test-macro.png)
 *Each time this macro runs, it produces a brand-new valid session cookie and CSRF token, landing exactly at the point where a 4-digit `mfa-code` can be submitted. This is what lets Burp recover from the "you got logged out" trap after every failed guess.*
 
 Click **OK** through the Macro Editor, the Action editor, and the Rule editor to save everything and return to the main Burp window. From this point on, the rule silently re-authenticates as Carlos before any in-scope request.
@@ -85,28 +85,28 @@ Click **OK** through the Macro Editor, the Action editor, and the Rule editor to
 
 With the session handling rule active, submit any 4-digit code once in the browser/Proxy to capture the `POST /login2` request, then send it to **Intruder**. The request body contains the CSRF token and the `mfa-code` parameter we need to brute-force.
 
-![POST /login2 request — csrf and mfa-code parameters](images/06-login2-request-mfa-code-param.png)
+![POST /login2 request — csrf and mfa-code parameters](Images/Lab%2014/06-login2-request-mfa-code-param.png)
 *The request shown here was replayed outside of Intruder to illustrate the raw request/response: a `400` with `"Invalid CSRF token (session does not contain a CSRF token)"` — a reminder of why the session handling macro (Step 6) must run before every single attempt. Without it, the CSRF token and session cookie go stale after the very first request and every subsequent guess would fail for the wrong reason.*
 
 ### Step 8 — Set the payload position and payload type
 
 In Intruder's **Positions** tab, clear the default markers and mark only the `mfa-code` value as the payload position (a **Sniper** attack, single position). In the **Payloads** panel, choose payload type **Numbers**, range **0 to 9999**, step **1**, with **min/max integer digits = 4** (and 0 fraction digits) so every value is zero-padded to 4 digits (`0000`, `0001`, … `9999`) — 10,000 payloads total.
 
-![Intruder Payloads — Numbers, range 0–9999, 4-digit padding](images/07-intruder-payloads-numbers-config.png)
+![Intruder Payloads — Numbers, range 0–9999, 4-digit padding](Images/Lab%2014/07-intruder-payloads-numbers-config.png)
 *This generates every possible 4-digit MFA code exactly once — the entire guessable keyspace for the second factor.*
 
 ### Step 9 — Constrain concurrency with a resource pool
 
 Open the **Resource pool** panel and assign the attack to a custom resource pool with **Maximum concurrent requests = 1**.
 
-![Intruder Resource pool — max concurrent requests = 1](images/08-intruder-resource-pool-config.png)
+![Intruder Resource pool — max concurrent requests = 1](Images/Lab%2014/08-intruder-resource-pool-config.png)
 *This is necessary because the session handling macro and Intruder share one session/cookie jar. If multiple requests fired concurrently, each one could trigger its own macro re-login in parallel, and the resulting session cookies/CSRF tokens would race and clobber each other — breaking the synchronization between "freshly logged-in session" and "the specific mfa-code guess sent with it." Running strictly one request at a time (macro → guess → macro → guess …) keeps every attempt valid.*
 
 ### Step 10 — Run the attack and find the valid code
 
 Click **Start attack**. Burp works through all 10,000 payloads, re-running the login macro before each one. Almost every response is `200` (still on the 2FA page) or an early `400` (still settling in), but one request — payload `1534` in this run — returns **`302 Found`**, redirecting to `Location: /my-account?id=carlos`.
 
-![Intruder results — 302 Found for the correct code](images/09-intruder-results-302-found.png)
+![Intruder results — 302 Found for the correct code](Images/Lab%2014/09-intruder-results-302-found.png)
 *A `302` response with a `Set-Cookie: session=...` and a redirect to `/my-account?id=carlos` is unambiguous proof the correct 4-digit code was found. Everything else in the result set returns `200`/`400` because the code was wrong.*
 
 ### Step 11 — Access the account and solve the lab
