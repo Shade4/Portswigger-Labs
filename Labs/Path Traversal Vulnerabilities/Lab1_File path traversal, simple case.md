@@ -140,13 +140,13 @@ In October 2021, a path traversal flaw was found in **Apache HTTP Server 2.4.49*
 
 Exploit a file path traversal vulnerability and retrieve the contents of `/etc/passwd`.
 
-![Lab Overview](Images/LabOverview.png)
+![Lab Overview](Images/Lab%201/LabOverview.png)
 
 ### Step 1: Capture the Request
 
 I launched **Burp Suite**, enabled **Intercept**, and clicked on one of the product images. The intercepted request looked like this:
 
-![Captured Request](Images/Captured_Request.png)
+![Captured Request](Images/Lab%201/Captured_Request.png)
 
 To make testing easier, I sent the request to the **Repeater** tab.
 
@@ -170,7 +170,7 @@ and sent the request again.
 
 The server responded with the contents of `/etc/passwd`, confirming that the application did not validate the supplied file path.
 
-![Lab Response](Images/Response_Recieved.png)
+![Lab Response](Images/Lab%201/Response_Recieved.png)
 
 ---
 
